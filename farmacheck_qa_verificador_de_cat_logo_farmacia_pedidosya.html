@@ -1,0 +1,1831 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FarmaCheck QA — Verificador de Catálogo para Farmacia PedidosYa</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+          },
+          colors: {
+            py: {
+              coral: '#EA044E',
+              hover: '#C90342',
+              soft: '#FFF1F5',
+            },
+            clinical: {
+              bg: '#F8FAFC',
+              border: '#E2E8F0',
+              dark: '#0F172A',
+              muted: '#64748B',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #F8FAFC;
+      color: #0F172A;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .drop-active {
+      border-color: #EA044E !important;
+      background-color: #FFF1F5 !important;
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #F1F5F9; }
+    ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in { animation: fadeIn 0.2s ease-out forwards; }
+    .spinner {
+      border: 2.5px solid rgba(255,255,255,0.35);
+      border-top-color: #ffffff;
+      border-radius: 50%;
+      width: 18px;
+      height: 18px;
+      animation: spin 0.7s linear infinite;
+    }
+    .spinner-dark {
+      border: 2.5px solid rgba(234,4,78,0.2);
+      border-top-color: #EA044E;
+      border-radius: 50%;
+      width: 18px;
+      height: 18px;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOAST NOTIFICATION CONTAINER -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- LIGHTBOX MODAL (Zoom de imagen) -->
+  <div id="lightbox-modal" class="fixed inset-0 z-50 hidden bg-slate-900/85 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeLightbox(event)">
+    <div class="relative max-w-5xl w-full bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-slate-50">
+        <div>
+          <h3 id="lightbox-title" class="text-sm font-semibold text-slate-900">Inspección de empaque</h3>
+          <p id="lightbox-meta" class="text-xs text-slate-500">Haz clic fuera o presiona ESC para cerrar</p>
+        </div>
+        <button onclick="closeLightbox()" class="p-2 rounded-lg hover:bg-slate-200 text-slate-600 transition" aria-label="Cerrar">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="overflow-auto p-4 flex items-center justify-center bg-slate-100 flex-1">
+        <img id="lightbox-img" src="" alt="Vista ampliada" class="max-h-[75vh] w-auto object-contain rounded-lg shadow-md bg-white" />
+      </div>
+    </div>
+  </div>
+
+  <!-- DETAIL MODAL (Historial) -->
+  <div id="detail-modal" class="fixed inset-0 z-50 hidden bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeDetailModal(event)">
+    <div class="relative max-w-3xl w-full bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 bg-slate-50">
+        <div class="flex items-center gap-2.5">
+          <span class="w-2.5 h-2.5 rounded-full bg-py-coral"></span>
+          <h3 class="text-sm font-bold text-slate-900">Detalle de Auditoría</h3>
+        </div>
+        <button onclick="closeDetailModal()" class="p-1.5 rounded-lg hover:bg-slate-200 text-slate-600 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="detail-modal-body" class="p-5 overflow-y-auto space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- HEADER COMPACTO -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between py-3 gap-3">
+        <!-- Logo + Title -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-py-coral flex items-center justify-center shadow-sm shrink-0">
+            <!-- SVG Minimalista: Escudo + Cruz Farmacéutica + Lupa -->
+            <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              <path d="M12 8v6M9 11h6"/>
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-slate-900">FarmaCheck QA</h1>
+              <span class="text-slate-300 hidden sm:inline">|</span>
+              <span class="text-xs sm:text-sm font-semibold text-py-coral bg-py-soft px-2 py-0.5 rounded-full">Farmacia PedidosYa</span>
+            </div>
+            <p class="text-[11px] sm:text-xs text-slate-500">Verificador inteligente de coincidencia imagen vs. catálogo farmacéutico</p>
+          </div>
+        </div>
+
+        <!-- Live Summary Badges + Export -->
+        <div class="flex items-center gap-2 flex-wrap">
+          <div class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs">
+            <span class="text-slate-500 font-medium">Analizados:</span>
+            <span id="stat-total" class="font-bold text-slate-900">0</span>
+          </div>
+          <div class="flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 rounded-xl px-2.5 py-1.5 text-xs">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span class="text-emerald-700 font-medium hidden sm:inline">Coinciden:</span>
+            <span id="stat-match" class="font-bold text-emerald-800">0</span>
+          </div>
+          <div class="flex items-center gap-1.5 bg-amber-50 border border-amber-200 rounded-xl px-2.5 py-1.5 text-xs">
+            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+            <span class="text-amber-700 font-medium hidden sm:inline">Parciales:</span>
+            <span id="stat-partial" class="font-bold text-amber-800">0</span>
+          </div>
+          <div class="flex items-center gap-1.5 bg-red-50 border border-red-200 rounded-xl px-2.5 py-1.5 text-xs">
+            <span class="w-2 h-2 rounded-full bg-red-500"></span>
+            <span class="text-red-700 font-medium hidden sm:inline">No coinciden:</span>
+            <span id="stat-mismatch" class="font-bold text-red-800">0</span>
+          </div>
+          <button onclick="exportHistoryCSV()" class="ml-auto sm:ml-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition shadow-sm">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+            Exportar CSV
+          </button>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="flex gap-1 -mb-px overflow-x-auto" aria-label="Tabs">
+        <button data-tab="single" onclick="switchTab('single')" class="tab-btn whitespace-nowrap px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-py-coral text-py-coral flex items-center gap-2 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          Verificación Individual
+        </button>
+        <button data-tab="batch" onclick="switchTab('batch')" class="tab-btn whitespace-nowrap px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+          Auditoría por Lotes (CSV / Tabla)
+        </button>
+        <button data-tab="history" onclick="switchTab('history')" class="tab-btn whitespace-nowrap px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          Historial de Sesión
+          <span id="history-badge" class="bg-slate-200 text-slate-700 text-[10px] font-bold px-1.5 py-0.5 rounded-full">0</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
+
+    <!-- ================================================================ -->
+    <!-- PESTAÑA 1: VERIFICACIÓN INDIVIDUAL                               -->
+    <!-- ================================================================ -->
+    <section id="tab-single" class="animate-fade-in">
+      <!-- Quick Example Buttons Bar -->
+      <div class="mb-4 bg-white border border-slate-200 rounded-2xl p-3 sm:p-3.5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Pruebas rápidas</span>
+          <span class="text-xs text-slate-500 hidden md:inline">• Imágenes generadas localmente en canvas (sin errores CORS/404)</span>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="loadExample('match')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            Ejemplo Coincide
+          </button>
+          <button onclick="loadExample('dose_error')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 transition flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-red-500"></span>
+            Error Crítico (Dosis)
+          </button>
+          <button onclick="loadExample('form_error')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+            Forma Distinta (Jarabe vs Tab)
+          </button>
+        </div>
+      </div>
+
+      <!-- 2-Column Layout -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+        <!-- COLUMNA IZQUIERDA: ENTRADA DE IMAGEN + DESCRIPCIÓN -->
+        <div class="lg:col-span-5 space-y-4">
+
+          <!-- Card: Fuente de Imagen -->
+          <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <span class="w-6 h-6 rounded-lg bg-py-soft text-py-coral flex items-center justify-center text-xs font-extrabold">1</span>
+                Imagen del Producto
+              </h2>
+              <span class="text-[11px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+                Tip: Ctrl+V para pegar
+              </span>
+            </div>
+
+            <!-- Source Mode Selector -->
+            <div class="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl mb-3">
+              <button id="src-btn-upload" onclick="setImageSourceMode('upload')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-sm transition flex items-center justify-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                Subir imagen / Pegar
+              </button>
+              <button id="src-btn-url" onclick="setImageSourceMode('url')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition flex items-center justify-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
+                Link / URL
+              </button>
+            </div>
+
+            <!-- Mode A: Upload & Dropzone -->
+            <div id="src-panel-upload">
+              <div id="dropzone" class="border-2 border-dashed border-slate-300 rounded-xl p-5 text-center cursor-pointer hover:border-py-coral hover:bg-py-soft/40 transition" onclick="document.getElementById('file-input').click()">
+                <input type="file" id="file-input" accept="image/png,image/jpeg,image/jpg,image/webp" class="hidden" onchange="handleFileSelect(event)" />
+                <div class="w-10 h-10 mx-auto rounded-full bg-slate-100 text-slate-500 flex items-center justify-center mb-2">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                </div>
+                <p class="text-xs font-semibold text-slate-700">Arrastra la imagen aquí o <span class="text-py-coral underline">selecciona un archivo</span></p>
+                <p class="text-[11px] text-slate-400 mt-1">PNG, JPG, JPEG, WEBP • También puedes pegar una captura con <kbd class="px-1 py-0.5 bg-slate-100 border border-slate-300 rounded text-[10px]">Ctrl+V</kbd></p>
+              </div>
+            </div>
+
+            <!-- Mode B: URL Input -->
+            <div id="src-panel-url" class="hidden space-y-2.5">
+              <div class="flex gap-2">
+                <input id="image-url-input" type="url" placeholder="https://ejemplo.com/imagen-producto.jpg" class="flex-1 text-xs px-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-py-coral/30 focus:border-py-coral" />
+                <button onclick="loadImageFromUrl()" id="btn-load-url" class="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition whitespace-nowrap">
+                  Cargar vista previa
+                </button>
+              </div>
+              <div id="cors-warning" class="hidden rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800">
+                <div class="font-bold flex items-center gap-1.5 mb-1">
+                  <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+                  Servidor externo bloquea lectura automática (CORS)
+                </div>
+                <p class="text-[11px] leading-relaxed">Puedes ver la imagen abajo, pero el navegador impide enviarla a la IA directamente desde esa URL. <strong>Solución rápida:</strong> haz clic derecho en la imagen → <em>"Copiar imagen"</em> y presiona <kbd class="px-1 py-0.5 bg-amber-100 border border-amber-300 rounded">Ctrl+V</kbd> aquí (o utiliza un proxy backend en producción).</p>
+              </div>
+            </div>
+
+            <!-- Image Preview Area -->
+            <div id="preview-wrapper" class="hidden mt-3.5 border border-slate-200 rounded-xl overflow-hidden bg-slate-50">
+              <div class="relative group cursor-zoom-in bg-white flex items-center justify-center p-2" onclick="openLightbox()">
+                <img id="image-preview" src="" alt="Vista previa del producto" class="max-h-56 w-auto object-contain rounded-lg" />
+                <div class="absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/20 transition flex items-center justify-center">
+                  <span class="opacity-0 group-hover:opacity-100 transition bg-slate-900/80 text-white text-xs font-semibold px-3 py-1.5 rounded-full flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v6m3-3H7"/></svg>
+                    Ampliar para ver dosis
+                  </span>
+                </div>
+              </div>
+              <div class="flex items-center justify-between px-3 py-2 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-600">
+                <div class="truncate pr-2">
+                  <span id="preview-meta" class="font-medium">Cargada</span>
+                  <span id="preview-cors-badge" class="hidden ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold text-[10px]">Solo visual (CORS)</span>
+                </div>
+                <button onclick="clearImage()" class="text-red-600 hover:text-red-700 font-semibold shrink-0 flex items-center gap-1">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                  Quitar
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card: Datos del Producto en PedidosYa -->
+          <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3.5">
+            <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <span class="w-6 h-6 rounded-lg bg-py-soft text-py-coral flex items-center justify-center text-xs font-extrabold">2</span>
+              Descripción en Catálogo PedidosYa
+            </h2>
+
+            <div>
+              <label for="prod-title" class="block text-xs font-semibold text-slate-700 mb-1">
+                Nombre / Título del producto <span class="text-py-coral">*</span>
+              </label>
+              <input id="prod-title" type="text" oninput="updateVerifyButtonState()" placeholder="Ej: Ibuprofeno 400 mg - Caja x 20 tabletas" class="w-full text-sm px-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-py-coral/30 focus:border-py-coral" />
+            </div>
+
+            <div>
+              <label for="prod-desc" class="block text-xs font-semibold text-slate-700 mb-1">
+                Descripción completa del producto <span class="text-py-coral">*</span>
+              </label>
+              <textarea id="prod-desc" rows="3" oninput="updateVerifyButtonState()" placeholder="Ej: Analgésico y antiinflamatorio en tabletas recubiertas de 400 mg. Presentación caja con 20 tabletas." class="w-full text-sm px-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-py-coral/30 focus:border-py-coral resize-y"></textarea>
+            </div>
+
+            <!-- Optional Metadata Accordion -->
+            <div class="border border-slate-200 rounded-xl overflow-hidden">
+              <button type="button" onclick="toggleOptionalFields()" class="w-full flex items-center justify-between px-3 py-2 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-600 transition">
+                <span>Campos opcionales (SKU, Marca, Dosis, Presentación)</span>
+                <svg id="optional-chevron" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+              </button>
+              <div id="optional-fields" class="hidden p-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-white border-t border-slate-200">
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-500 mb-1">SKU / GTIN-EAN</label>
+                  <input id="prod-sku" type="text" placeholder="Ej: 7791234567890" class="w-full text-xs px-2.5 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-py-coral" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-500 mb-1">Marca / Laboratorio</label>
+                  <input id="prod-brand" type="text" placeholder="Ej: FarmaPlus" class="w-full text-xs px-2.5 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-py-coral" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-500 mb-1">Dosis / Concentración esperada</label>
+                  <input id="prod-dose" type="text" placeholder="Ej: 400 mg" class="w-full text-xs px-2.5 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-py-coral" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-500 mb-1">Presentación / Contenido</label>
+                  <input id="prod-pack" type="text" placeholder="Ej: 20 tabletas / 120 ml" class="w-full text-xs px-2.5 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-py-coral" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Main Action Button -->
+            <button id="btn-verify" onclick="runSingleVerification()" disabled class="w-full py-3 px-4 rounded-xl bg-py-coral hover:bg-py-hover disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-sm shadow-sm transition flex items-center justify-center gap-2">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+              Verificar Coincidencia con IA
+            </button>
+          </div>
+        </div>
+
+        <!-- COLUMNA DERECHA: RESULTADO DE AUDITORÍA IA -->
+        <div class="lg:col-span-7">
+          <div id="result-placeholder" class="bg-white border border-slate-200 border-dashed rounded-2xl p-8 sm:p-12 text-center shadow-sm">
+            <div class="w-16 h-16 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mb-4">
+              <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+            </div>
+            <h3 class="text-base font-bold text-slate-800">Listo para auditar</h3>
+            <p class="text-xs sm:text-sm text-slate-500 mt-1.5 max-w-md mx-auto">
+              Carga una imagen (o pega una captura con <kbd class="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded text-xs">Ctrl+V</kbd>), completa el título y descripción de PedidosYa, y presiona <strong>Verificar Coincidencia con IA</strong>.
+            </p>
+            <p class="text-xs text-py-coral font-medium mt-3">También puedes usar los botones de <em>Pruebas rápidas</em> arriba.</p>
+          </div>
+
+          <!-- Loading State -->
+          <div id="result-loading" class="hidden bg-white border border-slate-200 rounded-2xl p-10 text-center shadow-sm">
+            <div class="spinner-dark mx-auto mb-3" style="width:32px;height:32px;border-width:3px;"></div>
+            <h3 class="text-sm font-bold text-slate-900">Analizando empaque farmacéutico con IA...</h3>
+            <p class="text-xs text-slate-500 mt-1">Comparando principio activo, dosis, forma farmacéutica y contenido neto.</p>
+          </div>
+
+          <!-- Results Container -->
+          <div id="result-content" class="hidden space-y-4 animate-fade-in"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- PESTAÑA 2: AUDITORÍA POR LOTES (CSV / TABLA)                     -->
+    <!-- ================================================================ -->
+    <section id="tab-batch" class="hidden animate-fade-in space-y-4">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Auditoría por Lotes (CSV / Excel)</h2>
+            <p class="text-xs text-slate-500">Sube un archivo <code class="bg-slate-100 px-1 rounded">.csv</code> o pega filas desde Excel/Sheets con columnas: <code class="bg-slate-100 px-1 rounded">SKU, Nombre, Descripcion, URL_Imagen</code></p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="downloadCsvTemplate()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+              Plantilla CSV
+            </button>
+            <button onclick="loadBatchExample()" class="px-3 py-1.5 rounded-xl bg-py-soft hover:bg-rose-100 text-py-coral text-xs font-semibold border border-rose-200 transition flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+              Cargar lote de ejemplo (3 productos)
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
+          <!-- Upload CSV -->
+          <div class="border-2 border-dashed border-slate-200 rounded-xl p-4 flex flex-col justify-center items-center text-center bg-slate-50">
+            <input type="file" id="batch-csv-input" accept=".csv,.tsv,.txt" class="hidden" onchange="handleBatchCsvFile(event)" />
+            <p class="text-xs font-semibold text-slate-700 mb-2">Subir archivo CSV / TSV</p>
+            <button onclick="document.getElementById('batch-csv-input').click()" class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:border-py-coral text-xs font-semibold text-slate-700 shadow-sm transition">
+              Seleccionar archivo .csv
+            </button>
+          </div>
+          <!-- Paste Text -->
+          <div class="flex flex-col gap-2">
+            <textarea id="batch-paste-area" rows="3" placeholder="Pega aquí filas desde Excel o Google Sheets (SKU, Nombre, Descripción, URL_Imagen)..." class="w-full text-xs font-mono p-2.5 rounded-xl border border-slate-300 focus:outline-none focus:border-py-coral"></textarea>
+            <button onclick="parseBatchPaste()" class="self-end px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition">
+              Cargar filas pegadas
+            </button>
+          </div>
+        </div>
+
+        <!-- Batch Controls & Progress -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-200">
+          <div class="flex items-center gap-2 flex-wrap">
+            <button id="btn-start-batch" onclick="startBatchAudit()" disabled class="px-4 py-2 rounded-xl bg-py-coral hover:bg-py-hover disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              Iniciar Auditoría del Lote
+            </button>
+            <button id="btn-stop-batch" onclick="stopBatchAudit()" class="hidden px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition">
+              Detener / Pausar
+            </button>
+            <button onclick="exportBatchCSV()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
+              Exportar Reporte CSV
+            </button>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="text-xs text-slate-500">Filtrar:</span>
+            <select id="batch-filter" onchange="renderBatchTable()" class="text-xs px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white focus:outline-none">
+              <option value="ALL">Todos</option>
+              <option value="COINCIDE">Coinciden</option>
+              <option value="PARCIAL">Parciales</option>
+              <option value="NO_COINCIDE">No coinciden</option>
+              <option value="PENDIENTE">Pendientes</option>
+              <option value="ERROR">Error CORS/URL</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Progress Bar -->
+        <div id="batch-progress-wrap" class="hidden mt-3">
+          <div class="flex justify-between text-[11px] font-semibold text-slate-600 mb-1">
+            <span id="batch-progress-label">Procesando...</span>
+            <span id="batch-progress-pct">0%</span>
+          </div>
+          <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+            <div id="batch-progress-bar" class="h-full bg-py-coral transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Batch Table -->
+      <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <th class="px-4 py-3">Img</th>
+                <th class="px-4 py-3">SKU</th>
+                <th class="px-4 py-3">Producto / Descripción</th>
+                <th class="px-4 py-3">Estado</th>
+                <th class="px-4 py-3">Riesgo / Conf.</th>
+                <th class="px-4 py-3">Observación / Acción QA</th>
+              </tr>
+            </thead>
+            <tbody id="batch-tbody" class="divide-y divide-slate-100 text-xs">
+              <tr>
+                <td colspan="6" class="px-4 py-10 text-center text-slate-400">
+                  No hay productos cargados. Sube un CSV o presiona <strong>Cargar lote de ejemplo</strong>.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- PESTAÑA 3: HISTORIAL DE SESIÓN                                   -->
+    <!-- ================================================================ -->
+    <section id="tab-history" class="hidden animate-fade-in space-y-4">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex-1 flex flex-wrap gap-2">
+            <input id="history-search" type="text" oninput="renderHistoryTable()" placeholder="Buscar por producto, SKU o texto..." class="w-full sm:w-64 text-xs px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:border-py-coral" />
+            <select id="history-filter" onchange="renderHistoryTable()" class="text-xs px-3 py-2 rounded-xl border border-slate-300 bg-white focus:outline-none">
+              <option value="ALL">Todos los veredictos</option>
+              <option value="COINCIDE">Coinciden</option>
+              <option value="PARCIAL">Parciales / Revisión</option>
+              <option value="NO_COINCIDE">No coinciden</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="exportHistoryCSV()" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition">
+              Exportar CSV
+            </button>
+            <button onclick="clearHistory()" class="px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-semibold transition">
+              Limpiar historial
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <th class="px-4 py-3">Img</th>
+                <th class="px-4 py-3">Fecha / SKU</th>
+                <th class="px-4 py-3">Producto</th>
+                <th class="px-4 py-3">Veredicto</th>
+                <th class="px-4 py-3">Riesgo / Conf.</th>
+                <th class="px-4 py-3">Nota del Analista</th>
+                <th class="px-4 py-3 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="history-tbody" class="divide-y divide-slate-100 text-xs">
+              <tr>
+                <td colspan="7" class="px-4 py-10 text-center text-slate-400">
+                  Aún no hay productos en el historial de esta sesión.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- FOOTER DISCRETO -->
+  <footer class="mt-auto border-t border-slate-200 bg-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-500">
+      <p>
+        <strong>FarmaCheck QA</strong> • Herramienta de apoyo para control de calidad del catálogo; los medicamentos y alertas críticas deben ser validados por el personal farmacéutico responsable.
+      </p>
+      <p class="shrink-0">Potenciado por Gemini Vision API</p>
+    </div>
+  </footer>
+
+  <!-- JAVASCRIPT LOGIC -->
+  <script>
+    // =========================================================================
+    // CONFIGURACIÓN GLOBAL Y ESTADO
+    // =========================================================================
+    const apiKey = ""; // Inyectado automáticamente en tiempo de ejecución
+    const GEMINI_MODEL = "gemini-3-flash-preview";
+    const STORAGE_KEY = "farmacheck_qa_history_v1";
+
+    let currentImage = {
+      base64: null,      // sin prefijo data:image/...;base64,
+      mimeType: "image/png",
+      dataUrl: null,     // para vista previa y miniaturas
+      source: null,      // "upload" | "paste" | "url" | "example"
+      corsBlocked: false,
+      metaText: ""
+    };
+
+    let historyItems = [];
+    let batchItems = [];
+    let batchRunning = false;
+    let batchStopRequested = false;
+
+    // =========================================================================
+    // INICIALIZACIÓN
+    // =========================================================================
+    window.addEventListener("DOMContentLoaded", () => {
+      loadHistoryFromStorage();
+      setupDropzone();
+      setupGlobalPaste();
+      updateSummaryBadges();
+      renderHistoryTable();
+
+      // Cerrar modales con Escape
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          closeLightbox();
+          closeDetailModal();
+        }
+      });
+    });
+
+    // =========================================================================
+    // TOAST NOTIFICATIONS (Sin usar alert/confirm)
+    // =========================================================================
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      const colors = {
+        success: "bg-emerald-900 text-white border-emerald-700",
+        error: "bg-red-900 text-white border-red-700",
+        warning: "bg-amber-900 text-white border-amber-700",
+        info: "bg-slate-900 text-white border-slate-700"
+      };
+      const el = document.createElement("div");
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs font-medium flex items-center justify-between gap-3 animate-fade-in ${colors[type] || colors.info}`;
+      el.innerHTML = `<span>${escapeHtml(message)}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        el.style.transition = "opacity 0.25s";
+        setTimeout(() => el.remove(), 250);
+      }, 3600);
+    }
+
+    // =========================================================================
+    // NAVEGACIÓN DE PESTAÑAS
+    // =========================================================================
+    function switchTab(tabId) {
+      ["single", "batch", "history"].forEach((id) => {
+        document.getElementById(`tab-${id}`).classList.toggle("hidden", id !== tabId);
+      });
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        const active = btn.dataset.tab === tabId;
+        btn.classList.toggle("border-py-coral", active);
+        btn.classList.toggle("text-py-coral", active);
+        btn.classList.toggle("border-transparent", !active);
+        btn.classList.toggle("text-slate-500", !active);
+      });
+      if (tabId === "history") renderHistoryTable();
+      if (tabId === "batch") renderBatchTable();
+    }
+
+    function toggleOptionalFields() {
+      const panel = document.getElementById("optional-fields");
+      const chevron = document.getElementById("optional-chevron");
+      panel.classList.toggle("hidden");
+      chevron.classList.toggle("rotate-180");
+    }
+
+    function setImageSourceMode(mode) {
+      const isUpload = mode === "upload";
+      document.getElementById("src-panel-upload").classList.toggle("hidden", !isUpload);
+      document.getElementById("src-panel-url").classList.toggle("hidden", isUpload);
+      document.getElementById("src-btn-upload").className = isUpload
+        ? "px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-sm transition flex items-center justify-center gap-1.5"
+        : "px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition flex items-center justify-center gap-1.5";
+      document.getElementById("src-btn-url").className = !isUpload
+        ? "px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-sm transition flex items-center justify-center gap-1.5"
+        : "px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition flex items-center justify-center gap-1.5";
+    }
+
+    // =========================================================================
+    // MANEJO DE IMÁGENES (UPLOAD, DRAG&DROP, CTRL+V, URL)
+    // =========================================================================
+    function setupDropzone() {
+      const dz = document.getElementById("dropzone");
+      ["dragenter", "dragover"].forEach((ev) => {
+        dz.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dz.classList.add("drop-active");
+        });
+      });
+      ["dragleave", "drop"].forEach((ev) => {
+        dz.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dz.classList.remove("drop-active");
+        });
+      });
+      dz.addEventListener("drop", (e) => {
+        const file = e.dataTransfer?.files?.[0];
+        if (file && file.type.startsWith("image/")) {
+          processImageFile(file, "upload");
+        } else {
+          showToast("Por favor suelta un archivo de imagen válido (PNG, JPG, WEBP).", "warning");
+        }
+      });
+    }
+
+    function setupGlobalPaste() {
+      window.addEventListener("paste", (e) => {
+        const items = e.clipboardData?.items;
+        if (!items) return;
+        for (const item of items) {
+          if (item.type && item.type.startsWith("image/")) {
+            const file = item.getAsFile();
+            if (file) {
+              processImageFile(file, "paste");
+              showToast("Imagen pegada desde el portapapeles correctamente.", "success");
+              break;
+            }
+          }
+        }
+      });
+    }
+
+    function handleFileSelect(event) {
+      const file = event.target.files?.[0];
+      if (file) processImageFile(file, "upload");
+      event.target.value = "";
+    }
+
+    function processImageFile(file, sourceLabel) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const dataUrl = e.target.result;
+        const img = new Image();
+        img.onload = () => {
+          const base64 = dataUrl.split(",")[1];
+          setCurrentImage({
+            base64,
+            mimeType: file.type || "image/png",
+            dataUrl,
+            source: sourceLabel,
+            corsBlocked: false,
+            metaText: `${img.naturalWidth}×${img.naturalHeight}px • ${sourceLabel === "paste" ? "Portapapeles" : file.name}`
+          });
+        };
+        img.src = dataUrl;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function loadImageFromUrl() {
+      const url = document.getElementById("image-url-input").value.trim();
+      if (!url || !/^https?:\/\//i.test(url)) {
+        showToast("Ingresa una URL válida que comience con https:// o http://", "warning");
+        return;
+      }
+      const btn = document.getElementById("btn-load-url");
+      const originalText = btn.textContent;
+      btn.textContent = "Cargando...";
+      btn.disabled = true;
+      document.getElementById("cors-warning").classList.add("hidden");
+
+      try {
+        const result = await fetchUrlToBase64(url);
+        setCurrentImage({
+          base64: result.base64,
+          mimeType: result.mimeType,
+          dataUrl: result.dataUrl,
+          source: "url",
+          corsBlocked: false,
+          metaText: `${result.width}×${result.height}px • URL externa`
+        });
+        showToast("Imagen cargada desde URL y lista para analizar.", "success");
+      } catch (err) {
+        // Fallback: mostrar solo en <img> normal y avisar sobre CORS
+        document.getElementById("cors-warning").classList.remove("hidden");
+        setCurrentImage({
+          base64: null,
+          mimeType: "image/jpeg",
+          dataUrl: url,
+          source: "url",
+          corsBlocked: true,
+          metaText: `URL externa (CORS bloquea lectura IA)`
+        });
+        showToast("Vista previa cargada, pero el servidor bloquea lectura por CORS.", "warning");
+      } finally {
+        btn.textContent = originalText;
+        btn.disabled = false;
+      }
+    }
+
+    function fetchUrlToBase64(url) {
+      return new Promise(async (resolve, reject) => {
+        // Intento 1: fetch con CORS
+        try {
+          const resp = await fetch(url, { mode: "cors" });
+          if (!resp.ok) throw new Error("HTTP " + resp.status);
+          const blob = await resp.blob();
+          if (!blob.type.startsWith("image/")) throw new Error("No es imagen");
+          const dataUrl = await blobToDataUrl(blob);
+          const img = new Image();
+          img.onload = () => {
+            resolve({
+              base64: dataUrl.split(",")[1],
+              mimeType: blob.type || "image/jpeg",
+              dataUrl,
+              width: img.naturalWidth,
+              height: img.naturalHeight
+            });
+          };
+          img.onerror = () => reject(new Error("Error decodificando imagen"));
+          img.src = dataUrl;
+          return;
+        } catch (_) {
+          // Intento 2: Image con crossOrigin = anonymous -> canvas
+          const img = new Image();
+          img.crossOrigin = "anonymous";
+          img.onload = () => {
+            try {
+              const canvas = document.createElement("canvas");
+              canvas.width = img.naturalWidth;
+              canvas.height = img.naturalHeight;
+              const ctx = canvas.getContext("2d");
+              ctx.drawImage(img, 0, 0);
+              const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+              resolve({
+                base64: dataUrl.split(",")[1],
+                mimeType: "image/jpeg",
+                dataUrl,
+                width: img.naturalWidth,
+                height: img.naturalHeight
+              });
+            } catch (e) {
+              reject(e);
+            }
+          };
+          img.onerror = () => reject(new Error("CORS o URL inaccesible"));
+          img.src = url;
+        }
+      });
+    }
+
+    function blobToDataUrl(blob) {
+      return new Promise((res, rej) => {
+        const r = new FileReader();
+        r.onload = () => res(r.result);
+        r.onerror = rej;
+        r.readAsDataURL(blob);
+      });
+    }
+
+    function setCurrentImage(imgObj) {
+      currentImage = imgObj;
+      document.getElementById("image-preview").src = imgObj.dataUrl;
+      document.getElementById("preview-meta").textContent = imgObj.metaText;
+      document.getElementById("preview-cors-badge").classList.toggle("hidden", !imgObj.corsBlocked);
+      document.getElementById("preview-wrapper").classList.remove("hidden");
+      updateVerifyButtonState();
+    }
+
+    function clearImage() {
+      currentImage = { base64: null, mimeType: "image/png", dataUrl: null, source: null, corsBlocked: false, metaText: "" };
+      document.getElementById("preview-wrapper").classList.add("hidden");
+      document.getElementById("image-preview").src = "";
+      document.getElementById("cors-warning").classList.add("hidden");
+      updateVerifyButtonState();
+    }
+
+    function updateVerifyButtonState() {
+      const title = document.getElementById("prod-title").value.trim();
+      const desc = document.getElementById("prod-desc").value.trim();
+      const hasUsableImage = Boolean(currentImage.base64 && !currentImage.corsBlocked);
+      document.getElementById("btn-verify").disabled = !(hasUsableImage && title && desc);
+    }
+
+    // Lightbox
+    function openLightbox(customSrc, customTitle) {
+      const src = customSrc || currentImage.dataUrl;
+      if (!src) return;
+      document.getElementById("lightbox-img").src = src;
+      document.getElementById("lightbox-title").textContent = customTitle || document.getElementById("prod-title").value.trim() || "Inspección de empaque";
+      document.getElementById("lightbox-modal").classList.remove("hidden");
+    }
+
+    function closeLightbox() {
+      document.getElementById("lightbox-modal").classList.add("hidden");
+    }
+
+    // =========================================================================
+    // GENERADOR DE IMÁGENES DE EJEMPLO CON CANVAS (Sin URLs externas)
+    // =========================================================================
+    function generatePharmaBoxCanvas({ brand, name, dose, form, count, accent, isBottle = false }) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 640;
+      canvas.height = 480;
+      const ctx = canvas.getContext("2d");
+
+      // Fondo clínico suave
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, 480);
+      bgGrad.addColorStop(0, "#F8FAFC");
+      bgGrad.addColorStop(1, "#E2E8F0");
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, 640, 480);
+
+      // Sombra
+      ctx.fillStyle = "rgba(15, 23, 42, 0.12)";
+      ctx.beginPath();
+      ctx.ellipse(320, 412, isBottle ? 105 : 195, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (!isBottle) {
+        // Caja de medicamento
+        ctx.fillStyle = "#FFFFFF";
+        ctx.strokeStyle = "#CBD5E1";
+        ctx.lineWidth = 3;
+        roundRect(ctx, 130, 80, 380, 320, 18, true, true);
+
+        // Franja de color superior
+        ctx.fillStyle = accent;
+        roundRect(ctx, 130, 80, 380, 74, { tl: 18, tr: 18, bl: 0, br: 0 }, true, false);
+
+        // Marca
+        ctx.fillStyle = "#FFFFFF";
+        ctx.font = "bold 22px Inter, Arial, sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText(brand.toUpperCase(), 160, 126);
+
+        // Cruz médica en esquina
+        ctx.fillStyle = "rgba(255,255,255,0.9)";
+        ctx.fillRect(458, 102, 12, 32);
+        ctx.fillRect(448, 112, 32, 12);
+
+        // Nombre del producto
+        ctx.fillStyle = "#0F172A";
+        ctx.font = "800 40px Inter, Arial, sans-serif";
+        ctx.fillText(name, 160, 215);
+
+        // Dosis destacada
+        ctx.fillStyle = accent;
+        ctx.font = "800 46px Inter, Arial, sans-serif";
+        ctx.fillText(dose, 160, 276);
+
+        // Línea divisoria
+        ctx.strokeStyle = "#E2E8F0";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(160, 305);
+        ctx.lineTo(480, 305);
+        ctx.stroke();
+
+        // Presentación y contenido
+        ctx.fillStyle = "#334155";
+        ctx.font = "600 22px Inter, Arial, sans-serif";
+        ctx.fillText(`${form}`, 160, 342);
+        ctx.fillStyle = "#0F172A";
+        ctx.font = "bold 24px Inter, Arial, sans-serif";
+        ctx.fillText(count, 160, 375);
+
+        // Sello inferior derecho
+        ctx.fillStyle = "#F1F5F9";
+        roundRect(ctx, 370, 324, 110, 48, 8, true, false);
+        ctx.fillStyle = "#475569";
+        ctx.font = "600 13px Inter, Arial, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("VÍA ORAL", 425, 345);
+        ctx.fillText("VENTA LIBRE", 425, 362);
+      } else {
+        // Frasco de jarabe pediátrico
+        // Tapa
+        ctx.fillStyle = "#0F172A";
+        roundRect(ctx, 255, 55, 130, 52, 10, true, false);
+        // Cuello
+        ctx.fillStyle = "#92400E";
+        ctx.fillRect(275, 107, 90, 28);
+        // Cuerpo ámbar
+        ctx.fillStyle = "#B45309";
+        roundRect(ctx, 215, 130, 210, 275, 32, true, false);
+        // Etiqueta blanca
+        ctx.fillStyle = "#FFFFFF";
+        roundRect(ctx, 228, 175, 184, 195, 12, true, false);
+        // Banda superior de etiqueta
+        ctx.fillStyle = accent;
+        ctx.fillRect(228, 175, 184, 42);
+        ctx.fillStyle = "#FFFFFF";
+        ctx.font = "bold 15px Inter, Arial, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(brand.toUpperCase(), 320, 202);
+
+        ctx.fillStyle = "#0F172A";
+        ctx.font = "800 24px Inter, Arial, sans-serif";
+        ctx.fillText(name, 320, 252);
+
+        ctx.fillStyle = accent;
+        ctx.font = "bold 20px Inter, Arial, sans-serif";
+        ctx.fillText(form, 320, 282);
+
+        ctx.fillStyle = "#334155";
+        ctx.font = "600 18px Inter, Arial, sans-serif";
+        ctx.fillText(dose, 320, 314);
+
+        ctx.fillStyle = "#0F172A";
+        ctx.font = "bold 22px Inter, Arial, sans-serif";
+        ctx.fillText(count, 320, 350);
+      }
+
+      return canvas.toDataURL("image/png");
+    }
+
+    function roundRect(ctx, x, y, width, height, radius, fill, stroke) {
+      if (typeof radius === "number") {
+        radius = { tl: radius, tr: radius, br: radius, bl: radius };
+      }
+      ctx.beginPath();
+      ctx.moveTo(x + radius.tl, y);
+      ctx.lineTo(x + width - radius.tr, y);
+      ctx.quadraticCurveTo(x + width, y, x + width, y + radius.tr);
+      ctx.lineTo(x + width, y + height - radius.br);
+      ctx.quadraticCurveTo(x + width, y + height, x + width - radius.br, y + height);
+      ctx.lineTo(x + radius.bl, y + height);
+      ctx.quadraticCurveTo(x, y + height, x, y + height - radius.bl);
+      ctx.lineTo(x, y + radius.tl);
+      ctx.quadraticCurveTo(x, y, x + radius.tl, y);
+      ctx.closePath();
+      if (fill) ctx.fill();
+      if (stroke) ctx.stroke();
+    }
+
+    function loadExample(type) {
+      let dataUrl, title, desc, sku, brand, dose, pack;
+      if (type === "match") {
+        dataUrl = generatePharmaBoxCanvas({
+          brand: "FarmaPlus",
+          name: "Ibuprofeno",
+          dose: "400 mg",
+          form: "Tabletas recubiertas",
+          count: "Caja x 20 tabletas",
+          accent: "#059669"
+        });
+        title = "Ibuprofeno 400 mg - 20 tabletas";
+        desc = "Analgésico, antipirético y antiinflamatorio en tabletas recubiertas de 400 mg. Presentación caja con 20 tabletas. Marca FarmaPlus.";
+        sku = "7791001004002";
+        brand = "FarmaPlus";
+        dose = "400 mg";
+        pack = "20 tabletas";
+      } else if (type === "dose_error") {
+        dataUrl = generatePharmaBoxCanvas({
+          brand: "FarmaPlus",
+          name: "Ibuprofeno",
+          dose: "600 mg",
+          form: "Tabletas recubiertas",
+          count: "Caja x 30 tabletas",
+          accent: "#DC2626"
+        });
+        title = "Ibuprofeno 400 mg - 20 tabletas";
+        desc = "Analgésico y antiinflamatorio Ibuprofeno 400 mg, caja con 20 tabletas recubiertas para alivio del dolor leve a moderado.";
+        sku = "7791001004009";
+        brand = "FarmaPlus";
+        dose = "400 mg";
+        pack = "20 tabletas";
+      } else {
+        dataUrl = generatePharmaBoxCanvas({
+          brand: "PediCare",
+          name: "Paracetamol",
+          dose: "160 mg / 5 ml",
+          form: "Jarabe Pediátrico",
+          count: "Frasco 120 ml",
+          accent: "#2563EB",
+          isBottle: true
+        });
+        title = "Paracetamol 500 mg Tabletas";
+        desc = "Paracetamol 500 mg en tabletas para adultos. Alivio rápido de la fiebre y dolor de cabeza. Caja con 10 tabletas.";
+        sku = "7792005001204";
+        brand = "PediCare";
+        dose = "500 mg";
+        pack = "10 tabletas";
+      }
+
+      document.getElementById("prod-title").value = title;
+      document.getElementById("prod-desc").value = desc;
+      document.getElementById("prod-sku").value = sku;
+      document.getElementById("prod-brand").value = brand;
+      document.getElementById("prod-dose").value = dose;
+      document.getElementById("prod-pack").value = pack;
+
+      setCurrentImage({
+        base64: dataUrl.split(",")[1],
+        mimeType: "image/png",
+        dataUrl,
+        source: "example",
+        corsBlocked: false,
+        metaText: "640×480px • Ejemplo local generado"
+      });
+      showToast("Ejemplo cargado. Presiona 'Verificar Coincidencia con IA'.", "info");
+    }
+
+    // =========================================================================
+    // INTEGRACIÓN GEMINI API (CON REINTENTOS EXPONENCIALES)
+    // =========================================================================
+    async function callGeminiAudit({ base64, mimeType, title, desc, sku, brand, dose, pack }) {
+      const systemInstruction = `Eres un auditor experto en Control de Calidad (QA) farmacéutico para la plataforma de delivery PedidosYa.
+Tu tarea es comparar rigurosamente la imagen del empaque de un producto farmacéutico con su título, descripción y metadatos del catálogo.
+PRECAUCIÓN MÁXIMA en seguridad del paciente:
+- Cualquier diferencia en CONCENTRACIÓN/DOSIS (ej. 400 mg vs 600 mg) o FORMA FARMACÉUTICA (ej. jarabe vs tabletas) es un RIESGO CRITICO y el veredicto debe ser "NO_COINCIDE".
+- Si la presentación/cantidad neta no coincide (ej. 20 vs 30 tabletas), marca "NO_COINCIDE" o "PARCIAL" según gravedad.
+- Si la imagen no es legible o falta información clave para confirmar, indica "NO_VISIBLE" en ese criterio y veredicto "PARCIAL".
+
+Responde EXCLUSIVAMENTE con un objeto JSON válido (sin texto adicional ni bloques markdown) con esta estructura exacta:
+{
+  "veredicto": "COINCIDE" | "PARCIAL" | "NO_COINCIDE",
+  "confianza": 0-100,
+  "riesgo_farmaceutico": "BAJO" | "MEDIO" | "CRITICO",
+  "resumen": "Resumen ejecutivo breve en español",
+  "texto_empaque": "Todo el texto legible visible en el empaque (OCR)",
+  "criterios": [
+    {
+      "nombre": "Principio activo / Nombre",
+      "estado": "OK" | "ALERTA" | "ERROR" | "NO_VISIBLE",
+      "valor_descripcion": "...",
+      "valor_imagen": "...",
+      "observacion": "..."
+    },
+    {
+      "nombre": "Marca / Laboratorio",
+      "estado": "OK" | "ALERTA" | "ERROR" | "NO_VISIBLE",
+      "valor_descripcion": "...",
+      "valor_imagen": "...",
+      "observacion": "..."
+    },
+    {
+      "nombre": "Concentración / Dosis",
+      "estado": "OK" | "ALERTA" | "ERROR" | "NO_VISIBLE",
+      "valor_descripcion": "...",
+      "valor_imagen": "...",
+      "observacion": "..."
+    },
+    {
+      "nombre": "Forma farmacéutica",
+      "estado": "OK" | "ALERTA" | "ERROR" | "NO_VISIBLE",
+      "valor_descripcion": "...",
+      "valor_imagen": "...",
+      "observacion": "..."
+    },
+    {
+      "nombre": "Cantidad / Contenido neto",
+      "estado": "OK" | "ALERTA" | "ERROR" | "NO_VISIBLE",
+      "valor_descripcion": "...",
+      "valor_imagen": "...",
+      "observacion": "..."
+    },
+    {
+      "nombre": "Calidad y nitidez de imagen",
+      "estado": "OK" | "ALERTA" | "ERROR" | "NO_VISIBLE",
+      "valor_descripcion": "Nítida y completa",
+      "valor_imagen": "...",
+      "observacion": "..."
+    }
+  ],
+  "discrepancias": ["Lista de discrepancias encontradas, vacía si coincide todo"],
+  "recomendacion_qa": "Acción exacta recomendada (ej: Aprobar publicación, Corregir título/descripción, Solicitar foto actualizada, Escalar a regencia farmacéutica)"
+}`;
+
+      const userPrompt = `Audita este producto farmacéutico del catálogo de PedidosYa:
+- Título en app: ${title}
+- Descripción en app: ${desc}
+- SKU / EAN: ${sku || "No especificado"}
+- Marca / Laboratorio esperado: ${brand || "No especificado"}
+- Dosis / Concentración esperada: ${dose || "No especificado"}
+- Presentación / Contenido esperado: ${pack || "No especificado"}`;
+
+      const payload = {
+        contents: [
+          {
+            role: "user",
+            parts: [
+              { text: userPrompt },
+              { inlineData: { mimeType, data: base64 } }
+            ]
+          }
+        ],
+        systemInstruction: { parts: [{ text: systemInstruction }] },
+        generationConfig: {
+          responseMimeType: "application/json",
+          temperature: 0.1
+        }
+      };
+
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`;
+
+      let lastErr = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const resp = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (!resp.ok) {
+            const errTxt = await resp.text();
+            throw new Error(`Error API (${resp.status}): ${errTxt.slice(0, 140)}`);
+          }
+          const json = await resp.json();
+          const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+          return parseStrictJson(rawText);
+        } catch (err) {
+          lastErr = err;
+          if (attempt < 2) {
+            await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt)));
+          }
+        }
+      }
+      throw lastErr || new Error("No se pudo conectar con la API de Gemini.");
+    }
+
+    function parseStrictJson(rawText) {
+      let cleaned = rawText.trim();
+      cleaned = cleaned.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/\s*```$/i, "").trim();
+      try {
+        return JSON.parse(cleaned);
+      } catch (e) {
+        const match = cleaned.match(/\{[\s\S]*\}/);
+        if (match) return JSON.parse(match[0]);
+        throw new Error("La respuesta de la IA no tiene un formato JSON válido.");
+      }
+    }
+
+    // =========================================================================
+    // VERIFICACIÓN INDIVIDUAL
+    // =========================================================================
+    async function runSingleVerification() {
+      const title = document.getElementById("prod-title").value.trim();
+      const desc = document.getElementById("prod-desc").value.trim();
+      const sku = document.getElementById("prod-sku").value.trim();
+      const brand = document.getElementById("prod-brand").value.trim();
+      const dose = document.getElementById("prod-dose").value.trim();
+      const pack = document.getElementById("prod-pack").value.trim();
+
+      if (!currentImage.base64) {
+        showToast("Sube o pega una imagen válida primero (si usas URL bloqueada por CORS, usa Ctrl+V).", "warning");
+        return;
+      }
+
+      document.getElementById("result-placeholder").classList.add("hidden");
+      document.getElementById("result-content").classList.add("hidden");
+      document.getElementById("result-loading").classList.remove("hidden");
+      document.getElementById("btn-verify").disabled = true;
+
+      try {
+        const result = await callGeminiAudit({
+          base64: currentImage.base64,
+          mimeType: currentImage.mimeType,
+          title, desc, sku, brand, dose, pack
+        });
+
+        const thumb = await createThumbnail(currentImage.dataUrl, 140);
+        const record = {
+          id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+          timestamp: new Date().toLocaleString("es-ES"),
+          sku: sku || "S/N",
+          title,
+          desc,
+          thumbnail: thumb,
+          result,
+          note: ""
+        };
+        historyItems.unshift(record);
+        saveHistoryToStorage();
+        updateSummaryBadges();
+        renderAuditResult(result, record.id);
+        showToast("Auditoría completada y guardada en historial.", "success");
+      } catch (err) {
+        document.getElementById("result-loading").classList.add("hidden");
+        document.getElementById("result-placeholder").classList.remove("hidden");
+        showToast("Error en el análisis: " + err.message, "error");
+      } finally {
+        document.getElementById("result-loading").classList.add("hidden");
+        updateVerifyButtonState();
+      }
+    }
+
+    function renderAuditResult(res, recordId) {
+      const container = document.getElementById("result-content");
+      const v = (res.veredicto || "PARCIAL").toUpperCase();
+      const conf = Math.min(100, Math.max(0, Number(res.confianza) || 0));
+      const risk = (res.riesgo_farmaceutico || "MEDIO").toUpperCase();
+
+      const verdictTheme = {
+        COINCIDE: {
+          bg: "bg-emerald-600",
+          label: "COINCIDE",
+          sub: "La imagen coincide con el título y descripción del catálogo."
+        },
+        PARCIAL: {
+          bg: "bg-amber-500",
+          label: "COINCIDE PARCIALMENTE / REVISIÓN",
+          sub: "Se requieren verificaciones manuales antes de aprobar."
+        },
+        NO_COINCIDE: {
+          bg: "bg-red-600",
+          label: "NO COINCIDE",
+          sub: "Discrepancia detectada entre la imagen y la descripción."
+        }
+      }[v] || { bg: "bg-amber-500", label: v, sub: "" };
+
+      const riskBadge = {
+        BAJO: "bg-emerald-100 text-emerald-800 border-emerald-200",
+        MEDIO: "bg-amber-100 text-amber-800 border-amber-200",
+        CRITICO: "bg-red-100 text-red-800 border-red-200"
+      }[risk] || "bg-slate-100 text-slate-800 border-slate-200";
+
+      const criteriaRows = (res.criterios || []).map((c) => {
+        const isDose = (c.nombre || "").toLowerCase().includes("dosis") || (c.nombre || "").toLowerCase().includes("concentración");
+        const st = (c.estado || "NO_VISIBLE").toUpperCase();
+        const badge = {
+          OK: `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">✓ OK</span>`,
+          ALERTA: `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">! Alerta</span>`,
+          ERROR: `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-100 text-red-800">✕ Error</span>`,
+          NO_VISIBLE: `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">? No visible</span>`
+        }[st] || st;
+
+        return `
+          <tr class="${isDose ? "bg-rose-50/40" : "hover:bg-slate-50"}">
+            <td class="px-3 py-2.5 text-xs font-semibold text-slate-800">
+              ${escapeHtml(c.nombre)}
+              ${isDose ? '<span class="ml-1 text-[9px] uppercase font-bold bg-py-coral text-white px-1.5 py-0.5 rounded">Crítico</span>' : ''}
+            </td>
+            <td class="px-3 py-2.5">${badge}</td>
+            <td class="px-3 py-2.5 text-xs text-slate-600">${escapeHtml(c.valor_descripcion || "—")}</td>
+            <td class="px-3 py-2.5 text-xs text-slate-800 font-medium">${escapeHtml(c.valor_imagen || "—")}</td>
+            <td class="px-3 py-2.5 text-[11px] text-slate-500">${escapeHtml(c.observacion || "")}</td>
+          </tr>`;
+      }).join("");
+
+      const discrepanciesHtml = (res.discrepancias && res.discrepancias.length > 0)
+        ? `<ul class="list-disc list-inside space-y-1 text-xs text-red-800">
+            ${res.discrepancias.map((d) => `<li>${escapeHtml(d)}</li>`).join("")}
+           </ul>`
+        : `<p class="text-xs text-emerald-700 font-medium">No se detectaron discrepancias entre la imagen y la ficha del producto.</p>`;
+
+      container.innerHTML = `
+        <!-- Banner de Veredicto -->
+        <div class="${verdictTheme.bg} text-white rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <p class="text-[11px] uppercase tracking-wider font-bold text-white/80">Veredicto de Auditoría IA</p>
+            <h3 class="text-xl sm:text-2xl font-extrabold tracking-tight mt-0.5">${verdictTheme.label}</h3>
+            <p class="text-xs text-white/90 mt-1">${escapeHtml(res.resumen || verdictTheme.sub)}</p>
+          </div>
+          <div class="flex sm:flex-col items-center sm:items-end gap-3 shrink-0">
+            <div class="bg-white/15 backdrop-blur-sm rounded-xl px-3.5 py-2 text-center border border-white/20">
+              <div class="text-2xl font-extrabold leading-none">${conf}%</div>
+              <div class="text-[10px] uppercase tracking-wider text-white/80 mt-0.5">Confianza</div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold border ${riskBadge}">
+              Riesgo: ${risk}
+            </span>
+          </div>
+        </div>
+
+        <!-- Barra de confianza -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+          <div class="flex items-center justify-between text-xs font-semibold text-slate-700 mb-1.5">
+            <span>Nivel de confianza del análisis</span>
+            <span>${conf}%</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+            <div class="h-full ${v === 'COINCIDE' ? 'bg-emerald-500' : v === 'PARCIAL' ? 'bg-amber-500' : 'bg-red-500'} transition-all duration-500" style="width:${conf}%"></div>
+          </div>
+        </div>
+
+        <!-- Matriz de Criterios Farmacéuticos -->
+        <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-700">Matriz de Evaluación Farmacéutica</h4>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-slate-200 text-[10px] font-bold uppercase text-slate-400">
+                  <th class="px-3 py-2">Criterio</th>
+                  <th class="px-3 py-2">Estado</th>
+                  <th class="px-3 py-2">En Descripción</th>
+                  <th class="px-3 py-2">En Imagen</th>
+                  <th class="px-3 py-2">Observación</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${criteriaRows}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- OCR Texto Detectado -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">Texto detectado en el empaque (OCR)</h4>
+          <pre class="font-mono text-xs bg-slate-50 border border-slate-200 rounded-xl p-3 text-slate-700 whitespace-pre-wrap break-words">${escapeHtml(res.texto_empaque || "No se detectó texto legible.")}</pre>
+        </div>
+
+        <!-- Discrepancias + Acción Recomendada -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">Discrepancias encontradas</h4>
+            ${discrepanciesHtml}
+          </div>
+          <div class="bg-slate-900 text-white rounded-2xl p-4 shadow-sm flex flex-col justify-between">
+            <div>
+              <h4 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Acción recomendada para QA</h4>
+              <p class="text-sm font-semibold leading-snug">${escapeHtml(res.recomendacion_qa || "Revisar manualmente.")}</p>
+            </div>
+            <div class="mt-3 pt-3 border-t border-slate-700 flex items-center justify-between gap-2">
+              <button onclick="switchTab('history')" class="text-xs font-semibold text-py-coral hover:underline">Ver en Historial →</button>
+              <span class="text-[10px] text-slate-400">Guardado automático</span>
+            </div>
+          </div>
+        </div>
+      `;
+      container.classList.remove("hidden");
+    }
+
+    // =========================================================================
+    // AUDITORÍA POR LOTES (CSV / EXCEL)
+    // =========================================================================
+    function downloadCsvTemplate() {
+      const csv = "\uFEFFSKU,Nombre,Descripcion,URL_Imagen\n7791001004002,Ibuprofeno 400 mg - 20 tabletas,Analgésico y antiinflamatorio 400 mg caja x 20 tabletas,https://ejemplo.com/ibuprofeno400.jpg\n";
+      downloadBlob(csv, "plantilla_farmacheck_qa.csv", "text/csv;charset=utf-8;");
+    }
+
+    function loadBatchExample() {
+      const img1 = generatePharmaBoxCanvas({ brand: "FarmaPlus", name: "Ibuprofeno", dose: "400 mg", form: "Tabletas recubiertas", count: "Caja x 20 tabletas", accent: "#059669" });
+      const img2 = generatePharmaBoxCanvas({ brand: "FarmaPlus", name: "Ibuprofeno", dose: "600 mg", form: "Tabletas recubiertas", count: "Caja x 30 tabletas", accent: "#DC2626" });
+      const img3 = generatePharmaBoxCanvas({ brand: "PediCare", name: "Paracetamol", dose: "160 mg / 5 ml", form: "Jarabe Pediátrico", count: "Frasco 120 ml", accent: "#2563EB", isBottle: true });
+
+      batchItems = [
+        { sku: "7791001004002", name: "Ibuprofeno 400 mg - 20 tabletas", desc: "Analgésico Ibuprofeno 400 mg, caja con 20 tabletas.", url: img1, status: "PENDIENTE", result: null, error: null },
+        { sku: "7791001004009", name: "Ibuprofeno 400 mg - 20 tabletas", desc: "Ibuprofeno 400 mg, caja con 20 tabletas recubiertas.", url: img2, status: "PENDIENTE", result: null, error: null },
+        { sku: "7792005001204", name: "Paracetamol 500 mg Tabletas", desc: "Paracetamol 500 mg en tabletas, caja x 10 tabletas.", url: img3, status: "PENDIENTE", result: null, error: null }
+      ];
+      document.getElementById("btn-start-batch").disabled = false;
+      renderBatchTable();
+      showToast("Lote de ejemplo (3 productos) cargado localmente.", "success");
+    }
+
+    function handleBatchCsvFile(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        parseDelimitedText(e.target.result);
+      };
+      reader.readAsText(file, "UTF-8");
+      event.target.value = "";
+    }
+
+    function parseBatchPaste() {
+      const text = document.getElementById("batch-paste-area").value.trim();
+      if (!text) {
+        showToast("Pega primero las filas desde Excel o CSV.", "warning");
+        return;
+      }
+      parseDelimitedText(text);
+    }
+
+    function parseDelimitedText(text) {
+      const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      if (lines.length === 0) return;
+      const delimiter = lines[0].includes("\t") ? "\t" : ",";
+      const parsed = [];
+      lines.forEach((line, idx) => {
+        const cols = splitCsvLine(line, delimiter);
+        if (idx === 0 && (cols[0] || "").toLowerCase().includes("sku")) return; // Saltar encabezado
+        if (cols.length >= 3) {
+          parsed.push({
+            sku: (cols[0] || "").trim(),
+            name: (cols[1] || "").trim(),
+            desc: (cols[2] || "").trim(),
+            url: (cols[3] || "").trim(),
+            status: "PENDIENTE",
+            result: null,
+            error: null
+          });
+        }
+      });
+      if (parsed.length === 0) {
+        showToast("No se encontraron filas válidas (SKU, Nombre, Descripción, URL_Imagen).", "warning");
+        return;
+      }
+      batchItems = parsed;
+      document.getElementById("btn-start-batch").disabled = false;
+      renderBatchTable();
+      showToast(`${parsed.length} productos cargados en el lote.`, "success");
+    }
+
+    function splitCsvLine(line, delimiter) {
+      if (delimiter === "\t") return line.split("\t");
+      const out = [];
+      let cur = "", inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') { inQuotes = !inQuotes; }
+        else if (ch === delimiter && !inQuotes) { out.push(cur); cur = ""; }
+        else { cur += ch; }
+      }
+      out.push(cur);
+      return out;
+    }
+
+    async function startBatchAudit() {
+      if (batchItems.length === 0 || batchRunning) return;
+      batchRunning = true;
+      batchStopRequested = false;
+      document.getElementById("btn-start-batch").classList.add("hidden");
+      document.getElementById("btn-stop-batch").classList.remove("hidden");
+      document.getElementById("batch-progress-wrap").classList.remove("hidden");
+
+      for (let i = 0; i < batchItems.length; i++) {
+        if (batchStopRequested) break;
+        const item = batchItems[i];
+        if (["COINCIDE", "PARCIAL", "NO_COINCIDE"].includes(item.status)) continue;
+
+        item.status = "ANALIZANDO";
+        renderBatchTable();
+        updateBatchProgress(i, batchItems.length, `Analizando ${i + 1} de ${batchItems.length}: ${item.name}`);
+
+        try {
+          let base64, mimeType;
+          if (item.url.startsWith("data:image/")) {
+            mimeType = item.url.split(";")[0].split(":")[1];
+            base64 = item.url.split(",")[1];
+          } else {
+            const fetched = await fetchUrlToBase64(item.url);
+            base64 = fetched.base64;
+            mimeType = fetched.mimeType;
+          }
+
+          const res = await callGeminiAudit({
+            base64, mimeType, title: item.name, desc: item.desc, sku: item.sku
+          });
+          item.result = res;
+          item.status = (res.veredicto || "PARCIAL").toUpperCase();
+
+          // Guardar en historial también
+          const thumb = await createThumbnail(item.url, 120);
+          historyItems.unshift({
+            id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+            timestamp: new Date().toLocaleString("es-ES"),
+            sku: item.sku || "S/N",
+            title: item.name,
+            desc: item.desc,
+            thumbnail: thumb,
+            result: res,
+            note: "Auditoría por lotes"
+          });
+          saveHistoryToStorage();
+          updateSummaryBadges();
+        } catch (err) {
+          item.status = "ERROR";
+          item.error = err.message || "Error CORS/URL";
+        }
+        renderBatchTable();
+        updateBatchProgress(i + 1, batchItems.length, `Completado ${i + 1} de ${batchItems.length}`);
+      }
+
+      batchRunning = false;
+      document.getElementById("btn-start-batch").classList.remove("hidden");
+      document.getElementById("btn-stop-batch").classList.add("hidden");
+      showToast(batchStopRequested ? "Auditoría pausada." : "Auditoría del lote finalizada.", "info");
+    }
+
+    function stopBatchAudit() {
+      batchStopRequested = true;
+    }
+
+    function updateBatchProgress(done, total, label) {
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      document.getElementById("batch-progress-label").textContent = label;
+      document.getElementById("batch-progress-pct").textContent = pct + "%";
+      document.getElementById("batch-progress-bar").style.width = pct + "%";
+    }
+
+    function renderBatchTable() {
+      const tbody = document.getElementById("batch-tbody");
+      const filter = document.getElementById("batch-filter").value;
+      const rows = batchItems.filter((it) => filter === "ALL" || it.status === filter);
+      if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">Sin filas para mostrar con el filtro actual.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.map((it) => {
+        const stBadge = {
+          PENDIENTE: `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold text-[10px]">Pendiente</span>`,
+          ANALIZANDO: `<span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-semibold text-[10px]">Analizando...</span>`,
+          COINCIDE: `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">COINCIDE</span>`,
+          PARCIAL: `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[10px]">PARCIAL</span>`,
+          NO_COINCIDE: `<span class="px-2 py-0.5 rounded-full bg-red-100 text-red-800 font-bold text-[10px]">NO COINCIDE</span>`,
+          ERROR: `<span class="px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 font-bold text-[10px]">Error CORS/URL</span>`
+        }[it.status] || it.status;
+
+        const obs = it.result
+          ? `${escapeHtml(it.result.recomendacion_qa || it.result.resumen || "")}`
+          : (it.error ? `<span class="text-red-600">${escapeHtml(it.error)}</span>` : "—");
+        const riskConf = it.result
+          ? `<div class="font-bold text-slate-800">${it.result.riesgo_farmaceutico}</div><div class="text-[10px] text-slate-500">${it.result.confianza}% conf.</div>`
+          : "—";
+
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-2.5">
+              ${it.url ? `<img src="${escapeHtml(it.url)}" class="w-11 h-11 rounded-lg object-cover border border-slate-200 bg-white cursor-pointer" onclick="openLightbox('${escapeHtml(it.url)}','${escapeHtml(it.name)}')" onerror="this.src='https://placehold.co/80x80/e2e8f0/64748b?text=IMG'"/>` : "—"}
+            </td>
+            <td class="px-4 py-2.5 font-mono text-[11px] text-slate-600">${escapeHtml(it.sku || "S/N")}</td>
+            <td class="px-4 py-2.5">
+              <div class="font-semibold text-slate-900">${escapeHtml(it.name)}</div>
+              <div class="text-[11px] text-slate-500 line-clamp-1">${escapeHtml(it.desc)}</div>
+            </td>
+            <td class="px-4 py-2.5">${stBadge}</td>
+            <td class="px-4 py-2.5">${riskConf}</td>
+            <td class="px-4 py-2.5 text-[11px] text-slate-600 max-w-xs">${obs}</td>
+          </tr>`;
+      }).join("");
+    }
+
+    function exportBatchCSV() {
+      if (batchItems.length === 0) {
+        showToast("No hay datos en el lote para exportar.", "warning");
+        return;
+      }
+      const header = ["SKU", "Nombre", "Descripcion", "Estado", "Riesgo", "Confianza", "Recomendacion_QA", "Discrepancias"];
+      const lines = [header.join(",")];
+      batchItems.forEach((it) => {
+        lines.push([
+          csvCell(it.sku),
+          csvCell(it.name),
+          csvCell(it.desc),
+          csvCell(it.status),
+          csvCell(it.result?.riesgo_farmaceutico || ""),
+          csvCell(it.result?.confianza ?? ""),
+          csvCell(it.result?.recomendacion_qa || it.error || ""),
+          csvCell((it.result?.discrepancias || []).join(" | "))
+        ].join(","));
+      });
+      downloadBlob("\uFEFF" + lines.join("\n"), `reporte_lote_farmacheck_${dateStamp()}.csv`, "text/csv;charset=utf-8;");
+    }
+
+    // =========================================================================
+    // HISTORIAL DE SESIÓN & LOCALSTORAGE
+    // =========================================================================
+    function createThumbnail(dataUrl, maxSize = 140) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, maxSize / Math.max(img.naturalWidth, img.naturalHeight));
+          const c = document.createElement("canvas");
+          c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+          c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+          resolve(c.toDataURL("image/jpeg", 0.65));
+        };
+        img.onerror = () => resolve("");
+        img.src = dataUrl;
+      });
+    }
+
+    function saveHistoryToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(historyItems.slice(0, 80)));
+      } catch (e) {
+        // Si se llena la cuota, guardar menos registros
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(historyItems.slice(0, 20)));
+        } catch (_) {}
+      }
+    }
+
+    function loadHistoryFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) historyItems = JSON.parse(raw) || [];
+      } catch (_) {
+        historyItems = [];
+      }
+    }
+
+    function updateSummaryBadges() {
+      const total = historyItems.length;
+      const match = historyItems.filter((h) => h.result?.veredicto === "COINCIDE").length;
+      const partial = historyItems.filter((h) => h.result?.veredicto === "PARCIAL").length;
+      const mismatch = historyItems.filter((h) => h.result?.veredicto === "NO_COINCIDE").length;
+      document.getElementById("stat-total").textContent = total;
+      document.getElementById("stat-match").textContent = match;
+      document.getElementById("stat-partial").textContent = partial;
+      document.getElementById("stat-mismatch").textContent = mismatch;
+      document.getElementById("history-badge").textContent = total;
+    }
+
+    function renderHistoryTable() {
+      const tbody = document.getElementById("history-tbody");
+      const q = (document.getElementById("history-search").value || "").toLowerCase();
+      const filter = document.getElementById("history-filter").value;
+      const items = historyItems.filter((h) => {
+        const matchFilter = filter === "ALL" || h.result?.veredicto === filter;
+        const matchQuery = !q ||
+          (h.title || "").toLowerCase().includes(q) ||
+          (h.sku || "").toLowerCase().includes(q) ||
+          (h.result?.resumen || "").toLowerCase().includes(q);
+        return matchFilter && matchQuery;
+      });
+
+      if (items.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-10 text-center text-slate-400">No hay registros en el historial que coincidan con la búsqueda.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = items.map((h) => {
+        const v = h.result?.veredicto || "PARCIAL";
+        const badge = {
+          COINCIDE: "bg-emerald-100 text-emerald-800",
+          PARCIAL: "bg-amber-100 text-amber-800",
+          NO_COINCIDE: "bg-red-100 text-red-800"
+        }[v] || "bg-slate-100 text-slate-700";
+
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-2.5">
+              ${h.thumbnail ? `<img src="${h.thumbnail}" class="w-11 h-11 rounded-lg object-cover border border-slate-200 bg-white"/>` : `<div class="w-11 h-11 rounded-lg bg-slate-100"></div>`}
+            </td>
+            <td class="px-4 py-2.5 text-[11px] text-slate-500">
+              <div>${escapeHtml(h.timestamp)}</div>
+              <div class="font-mono text-slate-700">${escapeHtml(h.sku)}</div>
+            </td>
+            <td class="px-4 py-2.5">
+              <div class="font-semibold text-slate-900">${escapeHtml(h.title)}</div>
+              <div class="text-[11px] text-slate-500 line-clamp-1">${escapeHtml(h.result?.resumen || "")}</div>
+            </td>
+            <td class="px-4 py-2.5">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badge}">${v}</span>
+            </td>
+            <td class="px-4 py-2.5 text-[11px]">
+              <div class="font-bold text-slate-800">${h.result?.riesgo_farmaceutico || "—"}</div>
+              <div class="text-slate-500">${h.result?.confianza ?? 0}%</div>
+            </td>
+            <td class="px-4 py-2.5">
+              <input type="text" value="${escapeHtml(h.note || "")}" onchange="updateNote('${h.id}', this.value)" placeholder="Añadir nota..." class="text-[11px] px-2 py-1 rounded-lg border border-slate-200 focus:outline-none focus:border-py-coral w-36" />
+            </td>
+            <td class="px-4 py-2.5 text-right whitespace-nowrap space-x-1">
+              <button onclick="openDetailModal('${h.id}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px]">Ver</button>
+              <button onclick="deleteHistoryItem('${h.id}')" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 font-semibold text-[11px]">Eliminar</button>
+            </td>
+          </tr>`;
+      }).join("");
+    }
+
+    function updateNote(id, value) {
+      const it = historyItems.find((h) => h.id === id);
+      if (it) {
+        it.note = value;
+        saveHistoryToStorage();
+        showToast("Nota actualizada.", "success");
+      }
+    }
+
+    function deleteHistoryItem(id) {
+      historyItems = historyItems.filter((h) => h.id !== id);
+      saveHistoryToStorage();
+      updateSummaryBadges();
+      renderHistoryTable();
+    }
+
+    function clearHistory() {
+      historyItems = [];
+      saveHistoryToStorage();
+      updateSummaryBadges();
+      renderHistoryTable();
+      showToast("Historial limpiado.", "info");
+    }
+
+    function openDetailModal(id) {
+      const h = historyItems.find((x) => x.id === id);
+      if (!h) return;
+      const body = document.getElementById("detail-modal-body");
+      body.innerHTML = `
+        <div class="flex flex-col sm:flex-row gap-4 items-start">
+          ${h.thumbnail ? `<img src="${h.thumbnail}" class="w-28 h-28 rounded-xl object-cover border border-slate-200 shrink-0"/>` : ""}
+          <div class="space-y-1">
+            <div class="text-xs text-slate-500 font-mono">SKU: ${escapeHtml(h.sku)} • ${escapeHtml(h.timestamp)}</div>
+            <h4 class="text-base font-bold text-slate-900">${escapeHtml(h.title)}</h4>
+            <p class="text-xs text-slate-600">${escapeHtml(h.desc)}</p>
+          </div>
+        </div>
+        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs space-y-1">
+          <div><strong>Veredicto:</strong> ${h.result?.veredicto} | <strong>Riesgo:</strong> ${h.result?.riesgo_farmaceutico} | <strong>Confianza:</strong> ${h.result?.confianza}%</div>
+          <div><strong>Resumen:</strong> ${escapeHtml(h.result?.resumen || "")}</div>
+          <div><strong>Acción recomendada:</strong> ${escapeHtml(h.result?.recomendacion_qa || "")}</div>
+        </div>
+        <div>
+          <h5 class="text-xs font-bold text-slate-700 mb-1">Texto detectado (OCR)</h5>
+          <pre class="font-mono text-xs bg-slate-50 border border-slate-200 rounded-xl p-3 whitespace-pre-wrap">${escapeHtml(h.result?.texto_empaque || "—")}</pre>
+        </div>
+      `;
+      document.getElementById("detail-modal").classList.remove("hidden");
+    }
+
+    function closeDetailModal() {
+      document.getElementById("detail-modal").classList.add("hidden");
+    }
+
+    function exportHistoryCSV() {
+      if (historyItems.length === 0) {
+        showToast("Aún no hay registros en el historial para exportar.", "warning");
+        return;
+      }
+      const header = ["Fecha", "SKU", "Producto", "Veredicto", "Riesgo_Farmaceutico", "Confianza", "Discrepancias", "Recomendacion_QA", "Nota_Analista"];
+      const lines = [header.join(",")];
+      historyItems.forEach((h) => {
+        lines.push([
+          csvCell(h.timestamp),
+          csvCell(h.sku),
+          csvCell(h.title),
+          csvCell(h.result?.veredicto || ""),
+          csvCell(h.result?.riesgo_farmaceutico || ""),
+          csvCell(h.result?.confianza ?? ""),
+          csvCell((h.result?.discrepancias || []).join(" | ")),
+          csvCell(h.result?.recomendacion_qa || ""),
+          csvCell(h.note || "")
+        ].join(","));
+      });
+      downloadBlob("\uFEFF" + lines.join("\n"), `historial_farmacheck_qa_${dateStamp()}.csv`, "text/csv;charset=utf-8;");
+    }
+
+    // =========================================================================
+    // UTILIDADES
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function csvCell(val) {
+      const s = String(val ?? "").replace(/"/g, '""');
+      return `"${s}"`;
+    }
+
+    function dateStamp() {
+      return new Date().toISOString().slice(0, 10);
+    }
+
+    function downloadBlob(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+  </script>
+</body>
+</html>
